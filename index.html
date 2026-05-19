@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mes Contacts & Notes</title>
+    <!-- Chargement de Tailwind CSS pour le style rapide et moderne -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Configuration de Tailwind pour personnaliser les couleurs -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#4F46E5', // Indigo-600
+                        secondary: '#E0E7FF', // Indigo-100
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Chargement des icônes Phosphor pour un design élégant -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style>
+        /* Ajout d'une police agréable et d'un comportement fluide */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #F3F4F6; /* Gris très clair pour le fond */
+            color: #1F2937; /* Texte gris foncé pour la lisibilité */
+        }
+        
+        /* Transition douce pour les interactions */
+        .transition-all {
+            transition-property: all;
+            transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+            transition-duration: 300ms;
+        }
+
+        /* Masquer la scrollbar pour un look plus propre sur la liste des contacts */
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden antialiased">
+
+    <header class="bg-primary text-white shadow-md p-4 flex justify-between items-center z-10">
+        <h1 class="text-xl font-bold flex items-center gap-2">
+            <i class="ph ph-address-book text-2xl"></i>
+            Contacts & Notes
+        </h1>
+        <div class="flex items-center gap-2">
+            <button id="settingsBtn" class="bg-white/10 text-white p-2 rounded-full hover:bg-white/20 transition-colors" aria-label="Paramètres">
+                <i class="ph ph-gear font-bold"></i>
+            </button>
+            <button id="addContactBtnHeader" class="bg-white text-primary p-2 rounded-full hover:bg-secondary transition-colors" aria-label="Ajouter un contact">
+                <i class="ph ph-plus font-bold"></i>
+            </button>
+        </div>
+    </header>
+
+    <div class="bg-white px-4 py-3 border-b border-gray-200 z-10">
+        <div class="relative">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                <i class="ph ph-magnifying-glass text-gray-400 text-lg"></i>
+            </div>
+            <input type="text" id="searchInput" class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg leading-5 bg-gray-50 placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-primary focus:border-primary sm:text-sm transition-all" placeholder="Rechercher un contact...">
+        </div>
+    </div>
+
+    <main class="flex-1 overflow-y-auto hide-scrollbar p-4 relative" id="mainContainer">
+        
+        <!-- État vide (quand il n'y a pas de contacts) -->
+        <div id="emptyState" class="flex flex-col items-center justify-center h-full text-gray-500 hidden">
+            <i class="ph ph-users text-6xl mb-4 opacity-50"></i>
+            <p class="text-lg font-medium">Aucun contact trouvé</p>
+            <p class="text-sm mt-1 mb-6 text-center">Ajoutez votre premier contact pour commencer.</p>
+            <button id="addContactBtnEmpty" class="bg-primary text-white px-6 py-2 rounded-lg shadow-sm hover:bg-indigo-700 transition-colors flex items-center gap-2">
+                <i class="ph ph-plus"></i> Ajouter un contact
+            </button>
+        </div>
+
+        <!-- Conteneur de la liste des contacts (rempli par JavaScript) -->
+        <ul id="contactsList" class="space-y-3 pb-20">
+            <!-- Les éléments de contact seront injectés ici -->
+        </ul>
+    </main>
+
+    <button id="fabBtn" class="fixed bottom-6 right-6 w-14 h-14 bg-primary text-white rounded-full shadow-lg flex items-center justify-center hover:bg-indigo-700 hover:scale-105 transition-all z-20 md:hidden" aria-label="Ajouter un contact">
+        <i class="ph ph-plus text-2xl font-bold"></i>
+    </button>
+
+    <div id="contactModal" class="fixed inset-0 z-50 hidden" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity backdrop-blur-sm" id="modalBackdrop"></div>
+
+        <div class="fixed inset-0 z-10 overflow-y-auto">
+            <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
+                <div class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-lg w-full">
+                    
+                    <div class="bg-white px-4 pb-4 pt-5 sm:p-6 sm:pb-4">
+                        <div class="sm:flex sm:items-start w-full">
+                            <div class="mt-3 text-center sm:ml-4 sm:mt-0 sm:text-left w-full">
+                                <h3 class="text-xl font-semibold leading-6 text-gray-900 mb-5 flex items-center gap-2" id="modalTitle">
+                                    <i class="ph ph-user-plus text-primary"></i> Nouveau Contact
+                                </h3>
+                                
+                                <form id="contactForm" class="space-y-4 relative">
+                                    
+                                    <!-- Bouton Scan & Écran de chargement -->
+                                    <div class="flex justify-end mb-2">
+                                        <input type="file" id="businessCardInput" accept="image/*" class="hidden">
+                                        <button type="button" id="scanCardBtn" class="text-sm bg-indigo-50 text-primary px-3 py-2 rounded-lg border border-indigo-100 hover:bg-indigo-100 flex items-center gap-2 transition-colors shadow-sm" aria-label="Scanner une carte de visite">
+                                            <i class="ph ph-camera text-lg"></i> Scanner une carte
+                                        </button>
+                                    </div>
+                                    <div id="scanLoading" class="hidden absolute inset-0 bg-white/90 backdrop-blur-sm z-20 flex-col items-center justify-center rounded-lg">
+                                        <i class="ph ph-spinner animate-spin text-4xl text-primary mb-2"></i>
+                                        <p class="text-sm font-medium text-gray-700">Analyse intelligente en cours...</p>
+                                        <p id="scanError" class="text-sm font-semibold text-red-500 mt-2 hidden text-center px-4">Erreur lors de l'analyse, veuillez vérifier votre Clé API.</p>
+                                    </div>
+
+                                    <input type="hidden" id="contactId">
+                                    
+                                    <div>
+                                        <label for="contactName" class="block text-sm font-medium leading-6 text-gray-900">Nom complet *</label>
+                                        <div class="relative mt-1 rounded-md shadow-sm">
+                                            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                                                <i class="ph ph-user text-gray-400"></i>
+                                            </div>
+                                            <input type="text" id="contactName" required class="block w-full rounded-lg border-0 py-2.5 pl-10 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-primary sm:text-sm sm:leading-6" placeholder="ex: Jean Dupont">
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label for="contactCompany" class="block text-sm font-medium leading-6 text-gray-900">Société</label>
+                                        <div class="relative mt-1 rounded-md shadow-sm">
+                                            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                                                <i class="ph ph-buildings text-gray-400"></i>
+                                            </div>
+                                            <input type="text" id="contactCompany" class="block w-full rounded-lg border-0 py-2.5 pl-10 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-primary sm:text-sm sm:leading-6" placeholder="ex: Acme Corp">
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label for="contactRole" class="block text-sm font-medium leading-6 text-gray-900">Fonction</label>
+                                        <div class="relative mt-1 rounded-md shadow-sm">
+                                            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                                                <i class="ph ph-briefcase text-gray-400"></i>
+                                            </div>
+                                            <input type="text" id="contactRole" class="block w-full rounded-lg border-0 py-2.5 pl-10 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-primary sm:text-sm sm:leading-6" placeholder="ex: Directeur commercial">
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label for="contactEmail" class="block text-sm font-medium leading-6 text-gray-900">Adresse email</label>
+                                        <div class="relative mt-1 rounded-md shadow-sm">
+                                            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                                                <i class="ph ph-envelope text-gray-400"></i>
+                                            </div>
+                                            <input type="email" id="contactEmail" class="block w-full rounded-lg border-0 py-2.5 pl-10 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-primary sm:text-sm sm:leading-6" placeholder="ex: jean.dupont@email.com">
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label for="contactInfo" class="block text-sm font-medium leading-6 text-gray-900">Téléphone</label>
+                                        <div class="relative mt-1 rounded-md shadow-sm">
+                                            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                                                <i class="ph ph-phone text-gray-400"></i>
+                                            </div>
+                                            <input type="text" id="contactInfo" class="block w-full rounded-lg border-0 py-2.5 pl-10 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-primary sm:text-sm sm:leading-6" placeholder="ex: 0470/12.34.56">
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label for="contactStatus" class="block text-sm font-medium leading-6 text-gray-900">Statut</label>
+                                        <div class="relative mt-1 rounded-md shadow-sm">
+                                            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                                                <i class="ph ph-tag text-gray-400"></i>
+                                            </div>
+                                            <select id="contactStatus" class="block w-full rounded-lg border-0 py-2.5 pl-10 pr-10 text-gray-900 ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-primary sm:text-sm sm:leading-6 appearance-none bg-white">
+                                                <option value="vide">Aucun statut</option>
+                                                <option value="rappeler">Rappeler</option>
+                                                <option value="rdv">Prévoir rendez-vous</option>
+                                                <option value="commande">Commande passée</option>
+                                            </select>
+                                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
+                                                <i class="ph ph-caret-down text-gray-400"></i>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label for="contactNote" class="block text-sm font-medium leading-6 text-gray-900">Notes relatives au contact</label>
+                                        <div class="mt-1">
+                                            <textarea id="contactNote" rows="4" class="block w-full rounded-lg border-0 py-2 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-primary sm:text-sm sm:leading-6 p-3" placeholder="Informations importantes, date de rencontre, etc..."></textarea>
+                                        </div>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-gray-50 px-4 py-3 sm:flex sm:flex-row-reverse sm:px-6 border-t border-gray-100">
+                        <button type="button" id="saveContactBtn" class="inline-flex w-full justify-center rounded-lg bg-primary px-3 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 sm:ml-3 sm:w-auto transition-colors">
+                            Enregistrer
+                        </button>
+                        <button type="button" id="cancelModalBtn" class="mt-3 inline-flex w-full justify-center rounded-lg bg-white px-3 py-2.5 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 sm:mt-0 sm:w-auto transition-colors">
+                            Annuler
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="viewModal" class="fixed inset-0 z-50 hidden" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity backdrop-blur-sm" id="viewModalBackdrop"></div>
+
+        <div class="fixed inset-0 z-10 overflow-y-auto">
+            <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
+                <div class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-md w-full">
+                    
+                    <div class="bg-primary px-4 py-6 sm:px-6 relative text-white">
+                        <button type="button" id="closeViewBtn" class="absolute top-4 right-4 text-white hover:text-gray-200 bg-primary/50 p-1 rounded-full transition-colors">
+                            <i class="ph ph-x text-xl"></i>
+                        </button>
+                        <div class="flex items-center gap-4">
+                            <div id="viewAvatar" class="w-16 h-16 rounded-full bg-white/20 flex items-center justify-center text-2xl font-bold text-white uppercase border-2 border-white/30 shadow-sm"></div>
+                            <div>
+                                <h2 id="viewName" class="text-2xl font-bold leading-tight truncate max-w-[200px] sm:max-w-[250px]"></h2>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-4 py-5 sm:p-6 bg-white">
+                        <div class="space-y-6">
+                            <div class="flex items-center gap-3" id="viewStatusContainer">
+                                <div class="bg-gray-50 p-2 rounded-lg text-gray-500 mt-0.5">
+                                    <i class="ph ph-tag text-lg"></i>
+                                </div>
+                                <div class="flex-1">
+                                    <span id="viewStatusBadge" class="inline-flex items-center px-2.5 py-1 rounded-md text-sm font-medium border"></span>
+                                </div>
+                            </div>
+
+                            <div class="flex items-start gap-3" id="viewInfoContainer">
+                                <div class="bg-secondary p-2 rounded-lg text-primary mt-0.5">
+                                    <i class="ph ph-phone text-lg"></i>
+                                </div>
+                                <div class="flex-1">
+                                    <p class="text-sm font-medium text-gray-500">Contact</p>
+                                    <p id="viewInfo" class="text-base text-gray-900 font-medium break-words"></p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-start gap-3" id="viewCompanyContainer">
+                                <div class="bg-indigo-50 p-2 rounded-lg text-primary mt-0.5">
+                                    <i class="ph ph-buildings text-lg"></i>
+                                </div>
+                                <div class="flex-1">
+                                    <p class="text-sm font-medium text-gray-500">Société</p>
+                                    <p id="viewCompany" class="text-base text-gray-900 font-medium break-words"></p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-start gap-3 hidden" id="viewRoleContainer">
+                                <div class="bg-blue-50 p-2 rounded-lg text-blue-600 mt-0.5">
+                                    <i class="ph ph-briefcase text-lg"></i>
+                                </div>
+                                <div class="flex-1">
+                                    <p class="text-sm font-medium text-gray-500">Fonction</p>
+                                    <p id="viewRole" class="text-base text-gray-900 font-medium break-words"></p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-start gap-3 hidden" id="viewEmailContainer">
+                                <div class="bg-red-50 p-2 rounded-lg text-red-600 mt-0.5">
+                                    <i class="ph ph-envelope text-lg"></i>
+                                </div>
+                                <div class="flex-1">
+                                    <p class="text-sm font-medium text-gray-500">Email</p>
+                                    <a href="#" id="viewEmail" class="text-base text-primary font-medium break-words hover:underline"></a>
+                                </div>
+                            </div>
+
+                            <hr class="border-gray-100">
+
+                            <div class="flex items-start gap-3">
+                                <div class="bg-yellow-100 p-2 rounded-lg text-yellow-600 mt-0.5">
+                                    <i class="ph ph-note text-lg"></i>
+                                </div>
+                                <div class="flex-1">
+                                    <p class="text-sm font-medium text-gray-500 mb-1">Notes</p>
+                                    <div id="viewNote" class="text-base text-gray-800 bg-gray-50 p-3 rounded-lg border border-gray-100 whitespace-pre-wrap min-h-[80px]"></div>
+                                </div>
+                            </div>
+                            
+                            <div class="text-xs text-gray-400 text-right mt-2" id="viewDate"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-gray-50 px-4 py-3 sm:flex sm:flex-row-reverse sm:px-6 border-t border-gray-100 flex gap-2 justify-end">
+                         <button type="button" id="editContactBtn" class="inline-flex items-center gap-1 w-full sm:w-auto justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition-colors">
+                            <i class="ph ph-pencil-simple"></i> Modifier
+                        </button>
+                        <button type="button" id="deleteContactBtn" class="inline-flex items-center gap-1 w-full sm:w-auto justify-center rounded-lg bg-white px-4 py-2 text-sm font-semibold text-red-600 shadow-sm ring-1 ring-inset ring-red-200 hover:bg-red-50 transition-colors">
+                            <i class="ph ph-trash"></i> Supprimer
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="settingsModal" class="fixed inset-0 z-50 hidden" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity backdrop-blur-sm" id="settingsModalBackdrop"></div>
+        <div class="fixed inset-0 z-10 overflow-y-auto">
+            <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
+                <div class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-md w-full">
+                    <div class="bg-white p-6">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+                            <i class="ph ph-gear text-primary text-xl"></i> Configuration du Scanner
+                        </h3>
+                        <p class="text-sm text-gray-600 mb-4">
+                            Pour faire fonctionner le scanner de cartes de visite gratuitement à distance, vous devez obtenir une clé API Gemini.
+                        </p>
+                        <a href="https://aistudio.google.com/" target="_blank" class="text-xs text-primary font-medium hover:underline flex items-center gap-1 mb-4">
+                            <i class="ph ph-arrow-square-out"></i> Obtenir une clé API Gemini gratuite sur Google AI Studio
+                        </a>
+                        <div class="space-y-2">
+                            <label for="geminiApiKeyInput" class="block text-sm font-medium text-gray-700">Votre Clé API Gemini</label>
+                            <input type="password" id="geminiApiKeyInput" class="block w-full rounded-lg border-gray-300 border p-2.5 text-sm focus:ring-primary focus:border-primary shadow-sm" placeholder="AIzaSy...">
+                        </div>
+                    </div>
+                    <div class="bg-gray-50 px-4 py-3 flex justify-end gap-2 border-t border-gray-100">
+                        <button type="button" id="saveSettingsBtn" class="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition-colors">
+                            Enregistrer
+                        </button>
+                        <button type="button" id="closeSettingsBtn" class="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 transition-colors">
+                            Fermer
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- État de l'application ---
+            let contacts = JSON.parse(localStorage.getItem('contacts')) || [
+                {
+                    id: '1',
+                    name: 'Exemple: Jean Dupont',
+                    company: 'Tech Solutions',
+                    role: 'Directeur Commercial',
+                    email: 'jean.dupont@tech-solutions.com',
+                    info: '0471/23.45.67',
+                    note: 'Rencontré au salon de la tech.\nRappeler la semaine prochaine pour le projet X.',
+                    status: 'rappeler',
+                    pinned: true,
+                    createdAt: new Date().toISOString()
+                }
+            ];
+
+            const saveToLocalStorage = () => {
+                localStorage.setItem('contacts', JSON.stringify(contacts));
+            };
+
+            let currentViewId = null;
+
+            // --- Éléments du DOM ---
+            const contactsListEl = document.getElementById('contactsList');
+            const emptyStateEl = document.getElementById('emptyState');
+            const searchInput = document.getElementById('searchInput');
+            
+            // Modale Formulaire
+            const contactModal = document.getElementById('contactModal');
+            const contactForm = document.getElementById('contactForm');
+            const modalTitle = document.getElementById('modalTitle');
+            const contactIdInput = document.getElementById('contactId');
+            const contactNameInput = document.getElementById('contactName');
+            const contactCompanyInput = document.getElementById('contactCompany');
+            const contactRoleInput = document.getElementById('contactRole');
+            const contactEmailInput = document.getElementById('contactEmail');
+            const contactInfoInput = document.getElementById('contactInfo');
+            const contactStatusInput = document.getElementById('contactStatus');
+            const contactNoteInput = document.getElementById('contactNote');
+            
+            // Éléments du Scanner
+            const businessCardInput = document.getElementById('businessCardInput');
+            const scanCardBtn = document.getElementById('scanCardBtn');
+            const scanLoading = document.getElementById('scanLoading');
+            const scanError = document.getElementById('scanError');
+
+            // Modale Vue détaillée
+            const viewModal = document.getElementById('viewModal');
+            const viewNameEl = document.getElementById('viewName');
+            const viewAvatarEl = document.getElementById('viewAvatar');
+            const viewStatusContainer = document.getElementById('viewStatusContainer');
+            const viewStatusBadge = document.getElementById('viewStatusBadge');
+            const viewInfoEl = document.getElementById('viewInfo');
+            const viewInfoContainer = document.getElementById('viewInfoContainer');
+            const viewCompanyEl = document.getElementById('viewCompany');
+            const viewCompanyContainer = document.getElementById('viewCompanyContainer');
+            const viewRoleEl = document.getElementById('viewRole');
+            const viewRoleContainer = document.getElementById('viewRoleContainer');
+            const viewEmailEl = document.getElementById('viewEmail');
+            const viewEmailContainer = document.getElementById('viewEmailContainer');
+            const viewNoteEl = document.getElementById('viewNote');
+            const viewDateEl = document.getElementById('viewDate');
+
+            // Modale Configuration / Clés API
+            const settingsModal = document.getElementById('settingsModal');
+            const settingsBtn = document.getElementById('settingsBtn');
+            const geminiApiKeyInput = document.getElementById('geminiApiKeyInput');
+            const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+            const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+            const settingsModalBackdrop = document.getElementById('settingsModalBackdrop');
+
+            // --- Fonctions d'aide ---
+            const generateId = () => Math.random().toString(36).substr(2, 9);
+            const getInitial = (name) => name ? name.charAt(0).toUpperCase() : '?';
+            const formatDate = (dateString) => {
+                const options = { year: 'numeric', month: 'short', day: 'numeric' };
+                return new Date(dateString).toLocaleDateString('fr-FR', options);
+            };
+
+            const getStatusConfig = (status) => {
+                const configs = {
+                    'rappeler': { label: 'Rappeler', classes: 'bg-orange-500 text-white border-orange-600 shadow-sm' },
+                    'rdv': { label: 'Prévoir RDV', classes: 'bg-yellow-400 text-yellow-900 border-yellow-500 shadow-sm' },
+                    'commande': { label: 'Commande passée', classes: 'bg-green-500 text-white border-green-600 shadow-sm' }
+                };
+                return configs[status] || null;
+            };
+
+            // --- Rendu de l'interface ---
+            const renderContacts = (filterText = '') => {
+                contactsListEl.innerHTML = '';
+                
+                const filteredContacts = contacts.filter(c => 
+                    c.name.toLowerCase().includes(filterText.toLowerCase()) || 
+                    (c.company && c.company.toLowerCase().includes(filterText.toLowerCase())) ||
+                    (c.role && c.role.toLowerCase().includes(filterText.toLowerCase())) ||
+                    (c.email && c.email.toLowerCase().includes(filterText.toLowerCase())) ||
+                    (c.info && c.info.toLowerCase().includes(filterText.toLowerCase())) ||
+                    (c.note && c.note.toLowerCase().includes(filterText.toLowerCase()))
+                );
+
+                filteredContacts.sort((a, b) => {
+                    if (a.pinned && !b.pinned) return -1;
+                    if (!a.pinned && b.pinned) return 1;
+                    return a.name.localeCompare(b.name);
+                });
+
+                if (filteredContacts.length === 0) {
+                    emptyStateEl.classList.remove('hidden');
+                    contactsListEl.classList.add('hidden');
+                } else {
+                    emptyStateEl.classList.add('hidden');
+                    contactsListEl.classList.remove('hidden');
+
+                    filteredContacts.forEach(contact => {
+                        const li = document.createElement('li');
+                        li.className = 'bg-white rounded-xl shadow-sm border border-gray-100 p-4 flex items-center gap-4 cursor-pointer hover:shadow-md transition-shadow active:scale-[0.99]';
+                        
+                        li.addEventListener('click', (e) => {
+                            if (e.target.closest('.right-actions-wrapper')) return;
+                            openViewModal(contact.id);
+                        });
+                        
+                        const initial = getInitial(contact.name);
+                        const baseStatusConfig = getStatusConfig(contact.status || 'vide');
+                        const statusConfig = baseStatusConfig || { label: '+ Statut', classes: 'bg-gray-50 text-gray-400 border-gray-200 border-dashed hover:bg-gray-100' };
+                        
+                        let notePreview = contact.note ? contact.note.split('\n')[0] : '';
+                        if (notePreview.length > 40) notePreview = notePreview.substring(0, 40) + '...';
+
+                        let companyText = '';
+                        if (contact.company) companyText += contact.company;
+                        if (contact.company && contact.role) companyText += ' - ';
+                        if (contact.role) companyText += contact.role;
+
+                        li.innerHTML = `
+                            <div class="flex-shrink-0 w-12 h-12 bg-indigo-100 text-primary rounded-full flex items-center justify-center text-xl font-bold uppercase shadow-inner relative">
+                                ${initial}
+                                ${contact.pinned ? `
+                                    <div class="absolute -top-1 -right-1 bg-red-500 text-white w-5 h-5 rounded-full flex items-center justify-center border border-white shadow-sm">
+                                        <i class="ph ph-push-pin text-[10px] ph-fill"></i>
+                                    </div>
+                                ` : ''}
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <p class="text-base font-semibold text-gray-900 truncate flex items-center gap-1.5">
+                                    ${contact.name}
+                                </p>
+                                ${companyText ? `<p class="text-sm text-gray-600 truncate mt-0.5"><i class="ph ph-buildings text-xs mr-1"></i>${companyText}</p>` : ''}
+                                ${contact.info ? `<p class="text-sm text-gray-500 truncate flex items-center gap-1 mt-0.5"><i class="ph ph-phone text-xs"></i> ${contact.info}</p>` : ''}
+                                ${contact.email ? `<p class="text-sm text-gray-500 truncate flex items-center gap-1 mt-0.5"><i class="ph ph-envelope text-xs"></i> ${contact.email}</p>` : ''}
+                                ${notePreview ? `<p class="text-xs text-gray-400 truncate mt-1 italic max-w-[80%]">"${notePreview}"</p>` : ''}
+                            </div>
+                            <div class="flex-shrink-0 flex flex-col items-center gap-2 pl-2 right-actions-wrapper">
+                                <button data-id="${contact.id}" class="pin-btn p-1.5 rounded-full hover:bg-gray-100 transition-colors focus:outline-none" aria-label="${contact.pinned ? 'Désépingler' : 'Épingler'}">
+                                    <i class="ph ph-push-pin text-lg ${contact.pinned ? 'text-red-500 ph-fill' : 'text-gray-300 hover:text-red-500'} transition-all"></i>
+                                </button>
+                                <div class="relative status-select-wrapper">
+                                    <select data-id="${contact.id}" class="status-select appearance-none inline-flex items-center pl-2 pr-5 py-1 rounded-md text-[10px] sm:text-xs font-semibold tracking-wide border cursor-pointer outline-none transition-colors ${statusConfig.classes}">
+                                        <option value="vide" class="text-gray-900 bg-white" ${contact.status === 'vide' || !contact.status ? 'selected' : ''}>+ Statut</option>
+                                        <option value="rappeler" class="text-gray-900 bg-white" ${contact.status === 'rappeler' ? 'selected' : ''}>Rappeler</option>
+                                        <option value="rdv" class="text-gray-900 bg-white" ${contact.status === 'rdv' ? 'selected' : ''}>Prévoir RDV</option>
+                                        <option value="commande" class="text-gray-900 bg-white" ${contact.status === 'commande' ? 'selected' : ''}>Commande passée</option>
+                                    </select>
+                                    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-1.5">
+                                        <i class="ph ph-caret-down text-current opacity-70 text-[10px]"></i>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                        contactsListEl.appendChild(li);
+                    });
+                }
+            };
+
+            // --- Gestion des Modales ---
+            const openFormModal = (id = null) => {
+                contactForm.reset();
+                if (id) {
+                    const contact = contacts.find(c => c.id === id);
+                    if (contact) {
+                        modalTitle.innerHTML = '<i class="ph ph-pencil-simple text-primary"></i> Modifier le contact';
+                        contactIdInput.value = contact.id;
+                        contactNameInput.value = contact.name;
+                        contactCompanyInput.value = contact.company || '';
+                        contactRoleInput.value = contact.role || '';
+                        contactEmailInput.value = contact.email || '';
+                        contactInfoInput.value = contact.info || '';
+                        contactStatusInput.value = contact.status || 'vide';
+                        contactNoteInput.value = contact.note || '';
+                    }
+                } else {
+                    modalTitle.innerHTML = '<i class="ph ph-user-plus text-primary"></i> Nouveau Contact';
+                    contactIdInput.value = '';
+                    contactStatusInput.value = 'vide';
+                }
+                contactModal.classList.remove('hidden');
+                setTimeout(() => contactNameInput.focus(), 100);
+            };
+
+            const closeFormModal = () => {
+                contactModal.classList.add('hidden');
+            };
+
+            const openViewModal = (id) => {
+                const contact = contacts.find(c => c.id === id);
+                if (!contact) return;
+
+                currentViewId = id;
+                viewNameEl.textContent = contact.name;
+                viewAvatarEl.textContent = getInitial(contact.name);
+                
+                const statusConfig = getStatusConfig(contact.status || 'vide');
+                if (statusConfig) {
+                    viewStatusBadge.textContent = statusConfig.label;
+                    viewStatusBadge.className = `inline-flex items-center px-2.5 py-1 rounded-md text-sm font-medium border ${statusConfig.classes}`;
+                    viewStatusContainer.classList.remove('hidden');
+                } else {
+                    viewStatusContainer.classList.add('hidden');
+                }
+
+                if (contact.info) {
+                    viewInfoEl.textContent = contact.info;
+                    viewInfoContainer.classList.remove('hidden');
+                } else {
+                    viewInfoContainer.classList.add('hidden');
+                }
+
+                if (contact.company) {
+                    viewCompanyEl.textContent = contact.company;
+                    viewCompanyContainer.classList.remove('hidden');
+                } else {
+                    viewCompanyContainer.classList.add('hidden');
+                }
+
+                if (contact.role) {
+                    viewRoleEl.textContent = contact.role;
+                    viewRoleContainer.classList.remove('hidden');
+                } else {
+                    viewRoleContainer.classList.add('hidden');
+                }
+
+                if (contact.email) {
+                    viewEmailEl.textContent = contact.email;
+                    viewEmailEl.href = `mailto:${contact.email}`;
+                    viewEmailContainer.classList.remove('hidden');
+                } else {
+                    viewEmailContainer.classList.add('hidden');
+                }
+
+                if (contact.note) {
+                    viewNoteEl.textContent = contact.note;
+                } else {
+                    viewNoteEl.innerHTML = '<span class="text-gray-400 italic">Aucune note pour ce contact.</span>';
+                }
+
+                viewDateEl.textContent = `Ajouté le ${formatDate(contact.createdAt)}`;
+                viewModal.classList.remove('hidden');
+            };
+
+            const closeViewModal = () => {
+                viewModal.classList.add('hidden');
+                currentViewId = null;
+            };
+
+            // Modale de Configuration
+            const openSettingsModal = () => {
+                geminiApiKeyInput.value = localStorage.getItem('gemini_api_key') || '';
+                settingsModal.classList.remove('hidden');
+            };
+
+            const closeSettingsModal = () => {
+                settingsModal.classList.add('hidden');
+            };
+
+            // --- Actions sur les données ---
+            const saveContact = () => {
+                const name = contactNameInput.value.trim();
+                const company = contactCompanyInput.value.trim();
+                const role = contactRoleInput.value.trim();
+                const email = contactEmailInput.value.trim();
+                const info = contactInfoInput.value.trim();
+                const status = contactStatusInput.value;
+                const note = contactNoteInput.value.trim();
+                const id = contactIdInput.value;
+
+                if (!name) {
+                    contactNameInput.classList.add('ring-red-500');
+                    setTimeout(() => contactNameInput.classList.remove('ring-red-500'), 2000);
+                    return;
+                }
+
+                if (id) {
+                    const index = contacts.findIndex(c => c.id === id);
+                    if (index !== -1) {
+                        contacts[index] = { ...contacts[index], name, company, role, email, info, status, note };
+                        if (currentViewId === id) {
+                            openViewModal(id);
+                        }
+                    }
+                } else {
+                    contacts.push({
+                        id: generateId(),
+                        name,
+                        company,
+                        role,
+                        email,
+                        info,
+                        status,
+                        note,
+                        pinned: false,
+                        createdAt: new Date().toISOString()
+                    });
+                }
+
+                saveToLocalStorage();
+                closeFormModal();
+                renderContacts(searchInput.value);
+            };
+
+            const deleteContact = (id) => {
+                contacts = contacts.filter(c => c.id !== id);
+                saveToLocalStorage();
+                closeViewModal();
+                renderContacts(searchInput.value);
+            };
+
+            // --- Écouteurs d'événements ---
+            settingsBtn.addEventListener('click', openSettingsModal);
+            closeSettingsBtn.addEventListener('click', closeSettingsModal);
+            settingsModalBackdrop.addEventListener('click', closeSettingsModal);
+            saveSettingsBtn.addEventListener('click', () => {
+                localStorage.setItem('gemini_api_key', geminiApiKeyInput.value.trim());
+                closeSettingsModal();
+            });
+
+            document.getElementById('addContactBtnHeader').addEventListener('click', () => openFormModal());
+            document.getElementById('fabBtn').addEventListener('click', () => openFormModal());
+            document.getElementById('addContactBtnEmpty').addEventListener('click', () => openFormModal());
+
+            searchInput.addEventListener('input', (e) => renderContacts(e.target.value));
+
+            document.getElementById('saveContactBtn').addEventListener('click', saveContact);
+            document.getElementById('cancelModalBtn').addEventListener('click', closeFormModal);
+            document.getElementById('modalBackdrop').addEventListener('click', closeFormModal);
+
+            document.getElementById('closeViewBtn').addEventListener('click', closeViewModal);
+            document.getElementById('viewModalBackdrop').addEventListener('click', closeViewModal);
+            
+            document.getElementById('editContactBtn').addEventListener('click', () => {
+                if (currentViewId) openFormModal(currentViewId);
+            });
+            
+            document.getElementById('deleteContactBtn').addEventListener('click', () => {
+                if (currentViewId) {
+                    deleteContact(currentViewId);
+                }
+            });
+
+            contactForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                saveContact();
+            });
+
+            // --- Scanner de Carte de Visite (via l'IA) ---
+            scanCardBtn.addEventListener('click', () => {
+                scanError.classList.add('hidden');
+                
+                // Vérifier d'abord si la clé API est configurée
+                const savedKey = localStorage.getItem('gemini_api_key');
+                if (!savedKey) {
+                    alert("Veuillez d'abord configurer votre clé API Gemini gratuite en cliquant sur l'engrenage (paramètres) en haut à droite !");
+                    openSettingsModal();
+                    return;
+                }
+                
+                businessCardInput.click();
+            });
+
+            businessCardInput.addEventListener('change', async (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                scanLoading.classList.remove('hidden');
+                scanLoading.classList.add('flex');
+
+                try {
+                    const base64Data = await new Promise((resolve) => {
+                        const reader = new FileReader();
+                        reader.onloadend = () => resolve(reader.result.split(',')[1]);
+                        reader.readAsDataURL(file);
+                    });
+
+                    const apiKey = localStorage.getItem('gemini_api_key');
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+
+                    const payload = {
+                        contents: [
+                            {
+                                role: "user",
+                                parts: [
+                                    { text: "Analyse cette carte de visite. Extrais les informations pour remplir un répertoire sous forme de données structurées." },
+                                    { inlineData: { mimeType: file.type, data: base64Data } }
+                                ]
+                            }
+                        ],
+                        generationConfig: {
+                            responseMimeType: "application/json",
+                            responseSchema: {
+                                type: "OBJECT",
+                                properties: {
+                                    "name": { type: "STRING", description: "Le nom et prénom de la personne" },
+                                    "company": { type: "STRING", description: "Le nom de l'entreprise" },
+                                    "role": { type: "STRING", description: "La fonction, le poste occupé ou le métier" },
+                                    "email": { type: "STRING", description: "L'adresse email" },
+                                    "info": { type: "STRING", description: "Le numéro de téléphone" }
+                                }
+                            }
+                        }
+                    };
+
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    const result = await response.json();
+                    
+                    if (result.candidates && result.candidates.length > 0) {
+                        const jsonText = result.candidates[0].content.parts[0].text;
+                        const data = JSON.parse(jsonText);
+
+                        if (data.name) contactNameInput.value = data.name;
+                        if (data.company) contactCompanyInput.value = data.company;
+                        if (data.role) contactRoleInput.value = data.role;
+                        if (data.email) contactEmailInput.value = data.email;
+                        if (data.info) contactInfoInput.value = data.info;
+                    } else {
+                        throw new Error("Format de réponse invalide ou erreur d'API");
+                    }
+
+                } catch (error) {
+                    console.error("Erreur de scan:", error);
+                    scanError.classList.remove('hidden');
+                    setTimeout(() => {
+                        scanLoading.classList.add('hidden');
+                        scanLoading.classList.remove('flex');
+                    }, 4000);
+                    return; 
+                } finally {
+                    businessCardInput.value = '';
+                }
+
+                scanLoading.classList.add('hidden');
+                scanLoading.classList.remove('flex');
+            });
+
+            contactsListEl.addEventListener('change', (e) => {
+                if (e.target.classList.contains('status-select')) {
+                    const id = e.target.getAttribute('data-id');
+                    const contact = contacts.find(c => c.id === id);
+                    if (contact) {
+                        contact.status = e.target.value;
+                        saveToLocalStorage();
+                        renderContacts(searchInput.value);
+                    }
+                }
+            });
+
+            contactsListEl.addEventListener('click', (e) => {
+                const pinBtn = e.target.closest('.pin-btn');
+                if (pinBtn) {
+                    e.stopPropagation();
+                    const id = pinBtn.getAttribute('data-id');
+                    const contact = contacts.find(c => c.id === id);
+                    if (contact) {
+                        contact.pinned = !contact.pinned;
+                        saveToLocalStorage();
+                        renderContacts(searchInput.value);
+                    }
+                }
+            });
+
+            renderContacts();
+        });
+    </script>
+</body>
+</html>
